@@ -61,6 +61,12 @@ type Executor struct {
 	Out          io.Writer
 }
 
+// SetsChangelog reports whether the release notes are written into the changelog of the new
+// Marketplace version of a in t.
+func (x *Executor) SetsChangelog(plan *Plan, a project.App, t Target) bool {
+	return x.LooksUpVersion(a, t) && plan.Project.Marketplace.ReleaseNotes && strings.TrimSpace(plan.Notes) != ""
+}
+
 // LooksUpVersion reports whether the Marketplace version of a in t is read after deploying.
 func (x *Executor) LooksUpVersion(a project.App, t Target) bool {
 	return x.Marketplace != nil && t.Env.Tag && t.ForgeEnv == MarketplaceEnvironment && a.MarketplaceKey != ""
@@ -161,9 +167,22 @@ func (x *Executor) deployApp(ctx context.Context, plan *Plan, a project.App, t T
 		} else {
 			d.Version = v.Name
 			fmt.Fprintf(x.Out, "✔ %s is Marketplace version %s (%s)\n", a.Name, v.Name, v.Status)
+			if x.SetsChangelog(plan, a, t) {
+				x.setChangelog(ctx, plan, a, v)
+			}
 		}
 	}
 	return d, nil
+}
+
+// setChangelog writes the release notes into the changelog of version v. A failure is only
+// reported: the app is deployed, and the notes are still kept in the git tag.
+func (x *Executor) setChangelog(ctx context.Context, plan *Plan, a project.App, v marketplace.Version) {
+	if err := x.Marketplace.SetChangelog(ctx, a.MarketplaceKey, v.BuildNumber, marketplace.ChangelogFromNotes(plan.Notes)); err != nil {
+		fmt.Fprintf(x.Out, "⚠ %s: the release notes could not be set on Marketplace version %s, edit them in the partner portal: %v\n", a.Name, v.Name, err)
+		return
+	}
+	fmt.Fprintf(x.Out, "✔ %s: release notes set on Marketplace version %s\n", a.Name, v.Name)
 }
 
 // TagMessage is the annotation of a release tag: the notes, then what was released.

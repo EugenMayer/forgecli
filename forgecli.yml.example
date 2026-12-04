@@ -66,6 +66,8 @@ tag:
 
 marketplace:
   wait: 5m                                      # how long to wait for the Marketplace version after deploying
+  release_notes: true                           # write the release notes into the new Marketplace version
+                                                # (default false: forgecli only reads Marketplace)
 
 git:
   remote: origin                                # checked by require_branch, receives the tags

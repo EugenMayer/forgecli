@@ -132,7 +132,7 @@ func TestExampleIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Apps) != 2 || p.Apps[0].MarketplaceKey == "" || len(p.Releases) != 3 || !p.Environments["prod"].Tag {
+	if len(p.Apps) != 2 || p.Apps[0].MarketplaceKey == "" || len(p.Releases) != 3 || !p.Environments["prod"].Tag || !p.Marketplace.ReleaseNotes {
 		t.Fatalf("unexpected example: %+v", p)
 	}
 }

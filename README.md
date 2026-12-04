@@ -17,9 +17,11 @@ $ forgecli release
 ✔ jira deployed to production as major version 4
 … waiting up to 5m0s for the Marketplace version of jira
 ✔ jira is Marketplace version 4.12.0 (public)
+✔ jira: release notes set on Marketplace version 4.12.0
 ✔ confluence deployed to production as major version 2
 … waiting up to 5m0s for the Marketplace version of confluence
 ✔ confluence is Marketplace version 2.31.0 (public)
+✔ confluence: release notes set on Marketplace version 2.31.0
 ? Push 2 tag(s) to origin? [y/N] y
 
 ✔ release prod finished
@@ -36,26 +38,42 @@ If you sell a Forge app, you probably know these:
 
 - **Promoting a change is a dozen commands.** For each Forge environment and each app: build, `forge deploy -e …`,
   `forge install --upgrade -s … -e …`. Done by hand, one gets skipped, or run against the wrong environment.
-- **Custom UI frontends are built per environment.** Backend URLs, feature flags and similar values are compiled into
-  the bundle at build time. Deploying the staging build to production is an easy mistake, and a costly one. forgecli
-  runs your build once per environment, with that environment's variables only.
-- **Switching `.env` files is the release process.** Many teams copy `.env.prod` over `.env` before a production
-  deploy and hope everyone puts it back. With forgecli each environment names its own env file; nobody's local
-  `.env` is touched.
+- **Every stage needs its own configuration.** Development, staging and production talk to different backends, log
+  at different levels, report to different error trackers, enable different feature flags. Forge itself only knows
+  `forge variables`, set per environment and only visible to functions; Custom UI frontends get their values compiled
+  into the bundle at build time, and remote backends need their own URL per stage. Deploying a build made with the
+  staging configuration to production is an easy mistake, and a costly one. The usual workaround, copying `.env.prod`
+  over `.env` before a deploy and hoping everyone puts it back, turns a file switch into the release process.
+  forgecli gives every environment its own env file and runs your build and every `forge` command once per
+  environment, with that environment's variables only; nobody's local `.env` is touched.
 - **Production deployments become Marketplace versions you can't trace.** Every deploy to `production` creates a
-  new app version for your customers, usually listed as a generic "minor update". The CLI never tells you which
-  commit that was. forgecli tags it in git, with your release notes.
+  new app version for your customers, and the Forge CLI only ever reports its major version. forgecli finds out the
+  version Marketplace created and tags the commit with it in git.
+- **Marketplace versions carry no release notes.** Forge creates the Marketplace version itself, after the deploy,
+  with the generic text "Minor version update" as summary and notes, and notifies the app's watchers with exactly
+  that. There is no way to pass release notes to `forge deploy`, so vendors edit each version afterwards in the
+  partner portal, or not at all. The Atlassian Developer Community has been asking for it for years:
+  - [Release notes for deployments to prod](https://community.developer.atlassian.com/t/release-notes-for-deployments-to-prod/55292)
+  - [How to update Forge app WITH release notes in the marketplace](https://community.developer.atlassian.com/t/how-to-update-forge-app-with-release-notes-in-the-markteplace/62037)
+  - [Has the process for deploying a new version changed?](https://community.developer.atlassian.com/t/has-the-process-for-deploying-a-new-version-changed/87690)
+  - [Can Forge app version be manually set or managed in Marketplace?](https://community.developer.atlassian.com/t/can-forge-app-version-be-manually-set-or-managed-in-marketplace/94400)
+
+  `forgecli` asks for release notes (`require_notes` makes them mandatory, e.g. for production) and keeps them in the
+  git tag of the release, next to the commit and the Marketplace version. With `marketplace.release_notes: true` it
+  also writes them into the new Marketplace version, replacing "Minor version update" on the listing's version
+  history. The watchers' notification email is sent by Marketplace before that and still says "Minor version update".
 - **Several apps, one repository.** A Jira and a Confluence edition of the same product, sharing code, each with its
   own `manifest.yml` and app id. forgecli releases them together or one at a time.
 - **A broken deploy must not reach customers.** A release deploys its environments in order and stops at the first
   failure: if staging breaks, production is never touched.
 
-What forgecli deliberately does **not** do: create or list apps, run `forge tunnel`, edit your Marketplace listing, or
-set Marketplace release notes. Your personal development environment and tunnel loop stay as they are.
+What forgecli deliberately does **not** do: create or list apps, run `forge tunnel`, or edit your Marketplace listing;
+the only thing it changes on Marketplace is the changelog of a new version, and only with `marketplace.release_notes`.
+Your personal development environment and tunnel loop stay as they are.
 
 ## Quick start
 
-**1. Install forgecli and the Forge CLI.** forgecli needs `forge` on the `PATH`.
+**1. Install forgecli and the Atlassian Forge CLI.** forgecli needs `forge` on the `PATH`.
 
 ```sh
 npm install -g @forge/cli
@@ -83,13 +101,14 @@ forgecli auth login forge     # asks for the email and token, stores them in the
 ```
 
 **Optional: a Marketplace account,** so production tags name the version your customers see (`v4.12.0`) instead
-of only the Forge major version. Atlassian issues a separate token for it:
+of only the Forge major version, and, if you opt in with `marketplace.release_notes`, so your release notes replace
+"Minor version update" on that version. Atlassian issues a separate token for it:
 
 | What | Details |
 |---|---|
 | Email | the email address of the Atlassian account |
 | API token | a **classic** token: on [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) choose *Create API token*, without scopes. Scoped tokens can't reach the Marketplace API, it is not one of their apps |
-| Access | the account belongs to your Marketplace partner (vendor) account, with access to the apps' versions |
+| Access | the account belongs to your Marketplace partner (vendor) account, with access to the apps' versions; for `marketplace.release_notes` it must also be allowed to edit them, as in the partner portal |
 
 ```sh
 forgecli auth login marketplace
@@ -118,6 +137,9 @@ environments:
     tag: true                  # tag the commit with the Forge version it became
     require_notes: true
     require_branch: main
+
+marketplace:
+  release_notes: true          # optional: put the release notes on the new Marketplace version
 
 releases:
   - name: staging
@@ -207,9 +229,13 @@ commit:            64102763d3fb3bbebcfe56f5c814339ed2245317
 
 The Forge build tag also appears next to the deployment in `forge deploy list`, so the link works in both directions.
 
-**Marketplace release notes stay manual.** Forge publishes the version as soon as it is deployed, and forgecli only
-reads versions. Use the notes from the tag for your listing's version history in the Marketplace vendor portal, your
-changelog, or a GitHub release.
+**Release notes on Marketplace are opt-in.** With `marketplace.release_notes: true`, forgecli writes the release notes
+into the new Marketplace version as soon as it has found it: the first line becomes the release summary, the whole
+text the release notes. Marketplace has already published the version and notified its watchers by then, so the
+notification still says "Minor version update"; the version history on the listing shows your notes. If setting
+them fails, forgecli warns and carries on: the app is deployed, and the notes are in the tag. Without the option,
+forgecli only reads Marketplace, and the notes from the tag are yours to copy into the partner portal, your changelog
+or a GitHub release.
 
 ## What happens during a release
 
@@ -230,6 +256,7 @@ Then, for each environment of the release, in order:
 4. for production deployments of apps with a `marketplace_key`, given a Marketplace account: the new Marketplace
    version (its previous one is read before the deploy). A wrong Marketplace token is detected before anything is
    deployed; any Marketplace problem only costs the version in the tag, never the release
+5. with `marketplace.release_notes`, and release notes given: the notes are set on that new Marketplace version
 
 The first failing command stops the release. Afterwards, every app that reached a tagged environment gets its tag,
 also if a later step failed: those versions are live, so they are recorded. forgecli then asks whether to push the
@@ -243,7 +270,7 @@ tags, or follows `--push`, `--no-push` or `tag.push`.
 | `forgecli release -r prod --apps all --notes "…" -y` | The same without questions, for scripts and CI |
 | `forgecli release --dry-run` | Print every command that would change something, change nothing |
 | `forgecli auth login forge [--alias ci]` | Store the deploying account (email + scoped Forge token) in the OS keyring |
-| `forgecli auth login marketplace` | Store the Marketplace account (email + classic token), optional |
+| `forgecli auth login marketplace` | Store the Marketplace account (email + classic token), optional: Marketplace versions in tags, release notes on Marketplace |
 | `forgecli auth logout <forge\|marketplace> [--alias ci \| --all]` | Remove an account, or all of a kind |
 | `forgecli auth status` | Show the accounts of both kinds, which ones are used, and whether they work |
 
@@ -303,6 +330,7 @@ git:
 
 marketplace:
   wait: 5m                      # default; how long to wait for the Marketplace version of a production deployment
+  release_notes: false          # default; true writes the release notes into the new Marketplace version
 ```
 
 | Placeholder | Value |
@@ -331,7 +359,7 @@ Atlassian issues separate tokens for the two things forgecli does, so there are 
 | Kind | For | Token | Variables (override, e.g. in CI) |
 |---|---|---|---|
 | `forge` | deploying, required | scoped, app *Forge* | `FORGE_EMAIL` / `FORGE_API_TOKEN` |
-| `marketplace` | reading Marketplace versions, optional | classic, no scopes | `FORGECLI_MARKETPLACE_EMAIL` / `FORGECLI_MARKETPLACE_API_TOKEN` |
+| `marketplace` | reading Marketplace versions and, with `marketplace.release_notes`, setting their notes; optional | classic, no scopes | `FORGECLI_MARKETPLACE_EMAIL` / `FORGECLI_MARKETPLACE_API_TOKEN` |
 
 The Forge account is handed to every `forge` command as `FORGE_EMAIL` / `FORGE_API_TOKEN`, the Forge CLI's own
 variables, so no `forge login` is needed. Each kind is looked up in this order:
@@ -355,6 +383,9 @@ machines without a keyring.
     FORGECLI_MARKETPLACE_EMAIL: ${{ secrets.MARKETPLACE_EMAIL }}         # optional
     FORGECLI_MARKETPLACE_API_TOKEN: ${{ secrets.MARKETPLACE_API_TOKEN }} # optional
 ```
+
+The Marketplace account is what both the version in the tags and `marketplace.release_notes` need; without it the
+release still runs, tags name the Forge major version, and the notes stay in the tags.
 
 Check out with full history (`fetch-depth: 0`): forgecli reads existing tags for the counter and compares the branch
 with its remote.

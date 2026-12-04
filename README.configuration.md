@@ -21,27 +21,32 @@ forgecli runs every `forge` command with it, in `FORGE_EMAIL` / `FORGE_API_TOKEN
 The Forge docs use the app owner's credentials for CI. If releases run under a contributor's account, check in the
 developer console that the contributor's role may deploy.
 
-## `marketplace`: the account that reads Marketplace versions (optional)
+## `marketplace`: the account for Marketplace versions and release notes (optional)
 
 With it, forgecli tags production releases with the version Marketplace created, e.g. `jira/prod/v3.14.0`, for every
-app with a `marketplace_key` in `forgecli.yml`. Without it, tags name the Forge major version only. It needs:
+app with a `marketplace_key` in `forgecli.yml`, and with `marketplace.release_notes: true` writes the release notes
+into that version. Without it, tags name the Forge major version only and Marketplace keeps "Minor version update".
+It needs:
 
 - **Email:** the email address of the Atlassian account
 - **API token:** a classic token: *Create API token*, without scopes. Scoped tokens can't be used: the Marketplace is
   not one of the apps they can be created for
 - **Access:** the account belongs to the Marketplace partner (vendor) account listing the apps, with access to their
-  versions, private ones included
+  versions, private ones included. With `marketplace.release_notes` it also needs to be allowed to edit the apps'
+  versions, as it would in the partner portal
 
 `marketplace_key` is the app key of the listing, not the numeric id in its URL and not the Forge app id: an app
 listed before it moved to Forge keeps its old key, e.g. `com.acme.jira`. `forgecli auth status` and
 `forgecli auth login marketplace`, run inside the repository, read the latest version of every app with a key, which
-shows whether key and account fit.
+shows whether key and account fit. Whether the account may also edit versions only shows on the first release with
+`marketplace.release_notes`; a failure there is a warning, the release itself is not affected.
 
 ## Token expiry
 
 Both kinds of token expire at the date chosen when creating them, and forgecli does not warn beforehand. Renew the
 token and run `forgecli auth login <kind>` again before that date. An expired Forge token stops releases before
-anything is deployed (`forge whoami` fails); an expired Marketplace token only costs the version in the tags.
+anything is deployed (`forge whoami` fails); an expired Marketplace token only costs the version in the tags and, with
+`marketplace.release_notes`, the notes on Marketplace.
 
 ## Storing accounts in the OS keyring (recommended)
 
@@ -127,5 +132,6 @@ protect the file with `chmod 600 ~/.forgecli/config.yml`.
 | `Marketplace API refused the account (401 …)` | Not a classic token, expired, or the account is not a member of the partner account |
 | `Marketplace app "…" not found` | Wrong `marketplace_key` (it is the listing's app key, not the listing id or the Forge app id), or the account can't see the app |
 | `Marketplace app "…": the app has no Marketplace version yet` | The app has no cloud version listed yet |
+| `the release notes could not be set on Marketplace version …` | With `marketplace.release_notes`: the account may read but not edit the app's versions, or the Marketplace API refused the update (its answer follows). The release itself succeeded; edit the notes in the partner portal |
 | `no new Marketplace version of "…" within 5m0s` | Marketplace was slower than `marketplace.wait`; the tag names the major version, raise `marketplace.wait` if it happens often |
 | `OS keyring unavailable: …dbus…` | No Secret Service running: use the variables or `~/.forgecli/config.yml` |

@@ -2,6 +2,7 @@
 package marketplace
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -152,6 +153,10 @@ func (c *Client) getJSON(ctx context.Context, path, appKey string, out any) erro
 // status is returned without an error. path is either relative to the base URL, starting with
 // /rest/, or an absolute URL.
 func (c *Client) Get(ctx context.Context, path string) (*http.Response, []byte, error) {
+	return c.do(ctx, http.MethodGet, path, nil)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body []byte) (*http.Response, []byte, error) {
 	u := path
 	if !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
 		base := c.BaseURL
@@ -160,12 +165,19 @@ func (c *Client) Get(ctx context.Context, path string) (*http.Response, []byte, 
 		}
 		u = strings.TrimSuffix(base, "/") + path
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	var reqBody io.Reader
+	if body != nil {
+		reqBody = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, reqBody)
 	if err != nil {
 		return nil, nil, err
 	}
 	req.SetBasicAuth(c.Email, c.APIToken)
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	httpClient := c.HTTP
 	if httpClient == nil {
@@ -176,11 +188,11 @@ func (c *Client) Get(ctx context.Context, path string) (*http.Response, []byte, 
 		return nil, nil, fmt.Errorf("Marketplace API: %w", err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, nil, fmt.Errorf("Marketplace API: reading the response: %w", err)
 	}
-	return resp, body, nil
+	return resp, respBody, nil
 }
 
 // WaitForNew polls Latest until it returns a version other than before, and returns it. Forge

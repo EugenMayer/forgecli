@@ -335,22 +335,25 @@ func marketplaceClient(cmd *cobra.Command, plan *rel.Plan, errOut io.Writer) *ma
 	if len(keys) == 0 {
 		return nil
 	}
+	without := "tags name the Forge major version only"
+	if plan.Project.Marketplace.ReleaseNotes {
+		without += " and the release notes are not set on Marketplace"
+	}
 	cfgPath, _ := cmd.Flags().GetString("config")
 	alias, _ := cmd.Flags().GetString("alias")
 	c, err := credentials.Marketplace.Resolve(cmd.Context(), credentials.Request{ConfigPath: cfgPath, Alias: alias}, errOut)
 	switch {
 	case errors.Is(err, credentials.ErrNoCredentials):
-		fmt.Fprintf(errOut, "ℹ no Marketplace account, so tags name the Forge major version only. Add one with '%s'.\n",
-			credentials.Marketplace.LoginCommand(""))
+		fmt.Fprintf(errOut, "ℹ no Marketplace account, so %s. Add one with '%s'.\n", without, credentials.Marketplace.LoginCommand(""))
 		return nil
 	case err != nil:
-		fmt.Fprintf(errOut, "⚠ Marketplace account unusable, tags name the Forge major version only: %v\n", err)
+		fmt.Fprintf(errOut, "⚠ Marketplace account unusable, %s: %v\n", without, err)
 		return nil
 	}
 	client := &marketplace.Client{BaseURL: os.Getenv(marketplace.BaseURLEnv), Email: c.Email, APIToken: c.APIToken}
 	for _, key := range keys {
 		if _, err := client.Latest(cmd.Context(), key); err != nil && !errors.Is(err, marketplace.ErrNoVersion) {
-			fmt.Fprintf(errOut, "⚠ the Marketplace account %s does not work, tags name the Forge major version only: %v\n", c.Email, err)
+			fmt.Fprintf(errOut, "⚠ the Marketplace account %s does not work, %s: %v\n", c.Email, without, err)
 			return nil
 		}
 	}
@@ -413,6 +416,9 @@ func printPlan(out io.Writer, plan *rel.Plan, branch string, creds credentials.C
 						plan.GitTag(a, t, rel.DryRunMajor, rel.DryRunVersion), plan.GitTag(a, t, rel.DryRunMajor, ""))
 				} else {
 					fmt.Fprintf(out, "            %s: git tag %s\n", a.Name, plan.GitTag(a, t, rel.DryRunMajor, ""))
+				}
+				if x.SetsChangelog(plan, a, t) {
+					fmt.Fprintf(out, "            %s: release notes set on the new Marketplace version\n", a.Name)
 				}
 			}
 		}

@@ -116,6 +116,9 @@ type Marketplace struct {
 	// Wait is how long to wait for the Marketplace version of a production deployment, e.g. "5m".
 	// Default DefaultMarketplaceWait.
 	Wait string `yaml:"wait"`
+	// ReleaseNotes writes the release notes into the changelog of each new Marketplace version,
+	// replacing the generic text Forge sets.
+	ReleaseNotes bool `yaml:"release_notes"`
 }
 
 // WaitDuration returns Wait as a duration.
