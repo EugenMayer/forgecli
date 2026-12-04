@@ -19,17 +19,18 @@ apps:
 build:
   command: pnpm install --frozen-lockfile && pnpm run build
 
-# Deployment targets. A key of the env file can be overridden here:
-#   FORGE_ENVIRONMENT  → forge_environment
-#   FORGE_INSTANCE_URL → site
+# Deployment targets. The build and every forge command get the environment variables present when
+# forgecli runs, plus the env_file if there is one; its values take precedence. env_file is optional.
+# The Forge environment and site come from, first match wins:
+#   forge_environment / site here → FORGE_ENVIRONMENT / FORGE_INSTANCE_URL in env_file → the same variables
+#   in the environment forgecli runs in
 environments:
   dev:
     env_file: .env.dev                          # e.g. FORGE_ENVIRONMENT=development
     forge_build_tag: true                       # deploy a tagged 'forge build' to match the deployment exactly
-  beta:
-    env_file: .env.beta
-    forge_environment: staging                  # instead of FORGE_ENVIRONMENT from .env.beta
-    site: acme-beta.atlassian.net               # instead of FORGE_INSTANCE_URL from .env.beta
+  beta:                                         # no env file: set here, other variables come from the run
+    forge_environment: staging
+    site: acme-beta.atlassian.net
     forge_build_tag: true
   prod:
     env_file: .env.prod

@@ -58,7 +58,7 @@ If you sell a Forge app, you probably know these:
   - [Has the process for deploying a new version changed?](https://community.developer.atlassian.com/t/has-the-process-for-deploying-a-new-version-changed/87690)
   - [Can Forge app version be manually set or managed in Marketplace?](https://community.developer.atlassian.com/t/can-forge-app-version-be-manually-set-or-managed-in-marketplace/94400)
 
-  `forgecli` asks for release notes (`require_notes` makes them mandatory, e.g. for production) and keeps them in the
+  forgecli asks for release notes (`require_notes` makes them mandatory, e.g. for production) and keeps them in the
   git tag of the release, next to the commit and the Marketplace version. With `marketplace.release_notes: true` it
   also writes them into the new Marketplace version, replacing "Minor version update" on the listing's version
   history. The watchers' notification email is sent by Marketplace before that and still says "Minor version update".
@@ -73,7 +73,7 @@ Your personal development environment and tunnel loop stay as they are.
 
 ## Quick start
 
-**1. Install forgecli and the Atlassian Forge CLI.** forgecli needs `forge` on the `PATH`.
+**1. Install forgecli and the Forge CLI.** forgecli needs `forge` on the `PATH`.
 
 ```sh
 npm install -g @forge/cli
@@ -107,7 +107,7 @@ of only the Forge major version, and, if you opt in with `marketplace.release_no
 | What | Details |
 |---|---|
 | Email | the email address of the Atlassian account |
-| API token | a **classic** token: on [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) choose *Create API token*, without scopes. Scoped tokens can't reach the Marketplace API, it is not one of their apps |
+| API token | a **classic** token: on [API tokens](https://id.atlassian.com/manage-profile/security/api-tokens) choose *Create API token*, without scopes. Atlassian offers no Marketplace scope for scoped tokens yet, so a classic token is the only kind the Marketplace API accepts |
 | Access | the account belongs to your Marketplace partner (vendor) account, with access to the apps' versions; for `marketplace.release_notes` it must also be allowed to edit them, as in the partner portal |
 
 ```sh
@@ -148,7 +148,11 @@ releases:
     environments: [development, staging, production]
 ```
 
-Each env file holds the Forge environment, the site to upgrade, and whatever your build and manifest need:
+Each env file holds the Forge environment, the site to upgrade, and whatever your build and manifest need. The env
+file is optional. The environment variables present when forgecli runs, e.g. those your CI sets, are the
+alternative: the build and every `forge` command see them, and `FORGE_ENVIRONMENT` / `FORGE_INSTANCE_URL` are read
+from them too. If an environment has an env file, its values take precedence over variables of the same name.
+`forge_environment` and `site` in `forgecli.yml` beat both:
 
 ```sh
 # .env.production
@@ -156,6 +160,19 @@ FORGE_ENVIRONMENT=production
 FORGE_INSTANCE_URL=https://acme-prod.atlassian.net
 MY_APP_BACKEND_URL=https://api.example.com
 ```
+
+```yaml
+# or, without an env file: set here, or as FORGE_ENVIRONMENT / FORGE_INSTANCE_URL when forgecli runs
+  production:
+    forge_environment: production
+    site: https://acme-prod.atlassian.net
+```
+
+| Precedence | Source |
+|---|---|
+| 1 | `forge_environment` / `site` in `forgecli.yml` |
+| 2 | the environment's `env_file` |
+| 3 | environment variables present when forgecli runs |
 
 **4. Try it without changing anything,** then release:
 
@@ -169,10 +186,10 @@ forgecli release
 | Forge concept | In forgecli |
 |---|---|
 | App (`manifest.yml`, app id) | an entry in `apps`, by the path of its app root |
-| Environment (`development`, `staging`, `production`, or custom) | `environments.<name>`: `FORGE_ENVIRONMENT` in its env file, or `forge_environment` |
-| Installation on a site | `FORGE_INSTANCE_URL` in the env file, or `site`; upgraded after each deploy unless `upgrade: false` |
+| Environment (`development`, `staging`, `production`, or custom) | `environments.<name>`: `forge_environment`, or `FORGE_ENVIRONMENT` in its env file or the process environment |
+| Installation on a site | `site`, or `FORGE_INSTANCE_URL` in the env file or the process environment; upgraded after each deploy unless `upgrade: false` |
 | Product for `forge install --product` | `apps[].product`: Jira, Confluence, Compass, Bitbucket |
-| Variables in `manifest.yml` (`${MY_VAR}`) | come from the env file, like everything the build needs |
+| Variables in `manifest.yml` (`${MY_VAR}`) | come from the env file or the process environment, the file winning, like everything the build needs |
 | Marketplace listing | `apps[].marketplace_key`: the app key (not the numeric listing id) |
 | Build tag (`forge build --tag`) | `forge_build_tag: true`: forgecli builds under a tag and deploys exactly that build |
 | Major version bump (new scopes, egress, …) | refused by Forge without approval; `deploy.approve: [MAJOR_VERSION_RULE]` approves it non-interactively |
@@ -249,7 +266,8 @@ Before anything is deployed, forgecli checks and refuses to continue:
 
 Then, for each environment of the release, in order:
 
-1. your build command runs with the variables of the environment's env file
+1. your build command runs with the process environment plus the environment's env file, if it has one, the file
+   winning
 2. for each app: `forge build --tag …` (with `forge_build_tag`), `forge deploy`, `forge install --upgrade`
 3. for environments with `tag: true`: `forge deploy list --json` gives the major version of the deployment, found by
    its build tag, or else as the newest successful deployment since the deploy started
@@ -298,11 +316,12 @@ build:
 
 environments:
   dev:
-    env_file: .env.dev          # KEY=VALUE, for the build command and every forge command
+    env_file: .env.dev          # optional; KEY=VALUE for the build and every forge command, over the process environment
   prod:
     env_file: .env.prod
-    forge_environment: production         # default: FORGE_ENVIRONMENT from the env file
-    site: https://acme-prod.atlassian.net # default: FORGE_INSTANCE_URL from the env file
+    forge_environment: production         # default: FORGE_ENVIRONMENT from the env file, else the process environment
+    site: https://acme-prod.atlassian.net # default: FORGE_INSTANCE_URL from the env file, else the process
+                                          # environment; not needed with upgrade: false
     upgrade: true               # forge install --upgrade after deploying; default true
     forge_build_tag: true       # deploy a tagged forge build, matched exactly afterwards
     tag: true                   # create git tags after deploying
@@ -370,7 +389,8 @@ variables, so no `forge login` is needed. Each kind is looked up in this order:
 
 API tokens are personal. For CI and shared release machines, consider dedicated Atlassian accounts, so releases don't
 depend on one person's token. See [README.configuration.md](README.configuration.md) for storage details and
-machines without a keyring.
+machines without a keyring, and [README.pat-permissions.md](README.pat-permissions.md) for every call forgecli makes
+with each token and the role or permission it needs.
 
 ## Releasing from CI
 
@@ -383,6 +403,9 @@ machines without a keyring.
     FORGECLI_MARKETPLACE_EMAIL: ${{ secrets.MARKETPLACE_EMAIL }}         # optional
     FORGECLI_MARKETPLACE_API_TOKEN: ${{ secrets.MARKETPLACE_API_TOKEN }} # optional
 ```
+
+Env files don't have to be in the checkout: an environment without `env_file` takes its variables from the job, and
+`FORGE_ENVIRONMENT` / `FORGE_INSTANCE_URL` from there too. Where an env file exists, its values win over the job's.
 
 The Marketplace account is what both the version in the tags and `marketplace.release_notes` need; without it the
 release still runs, tags name the Forge major version, and the notes stay in the tags.

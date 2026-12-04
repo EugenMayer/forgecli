@@ -1,6 +1,6 @@
 # forgecli credentials
 
-Back to the [README](README.md).
+Back to the [README](README.md). Which call needs which role or permission: [README.pat-permissions.md](README.pat-permissions.md).
 
 forgecli works with two kinds of Atlassian account, because Atlassian issues separate tokens for them. Both are an
 email address plus an API token from <https://id.atlassian.com/manage-profile/security/api-tokens>
@@ -29,8 +29,10 @@ into that version. Without it, tags name the Forge major version only and Market
 It needs:
 
 - **Email:** the email address of the Atlassian account
-- **API token:** a classic token: *Create API token*, without scopes. Scoped tokens can't be used: the Marketplace is
-  not one of the apps they can be created for
+- **API token:** a classic token: *Create API token*, without scopes. Atlassian offers no Marketplace scope for scoped
+  tokens yet: the Marketplace is not among the apps they can be created for, so a classic token is the only kind
+  the Marketplace API accepts. See [README.pat-permissions.md](README.pat-permissions.md#why-a-classic-token) for what
+  that means
 - **Access:** the account belongs to the Marketplace partner (vendor) account listing the apps, with access to their
   versions, private ones included. With `marketplace.release_notes` it also needs to be allowed to edit the apps'
   versions, as it would in the partner portal

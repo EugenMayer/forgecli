@@ -62,11 +62,14 @@ type Build struct {
 
 // Environment is a deployment target.
 type Environment struct {
-	// EnvFile holds the variables of the environment, used by Build and every forge command.
+	// EnvFile holds the variables of the environment, used by Build and every forge command on top
+	// of the process environment, winning over it. Optional.
 	EnvFile string `yaml:"env_file"`
-	// ForgeEnvironment is the Forge environment; default: FORGE_ENVIRONMENT from EnvFile.
+	// ForgeEnvironment is the Forge environment; default: FORGE_ENVIRONMENT from EnvFile, else
+	// from the process environment.
 	ForgeEnvironment string `yaml:"forge_environment"`
-	// Site is the site whose installation is upgraded; default: FORGE_INSTANCE_URL from EnvFile.
+	// Site is the site whose installation is upgraded; default: FORGE_INSTANCE_URL from EnvFile,
+	// else from the process environment.
 	Site string `yaml:"site"`
 	// Upgrade upgrades the installation on Site after deploying; default true.
 	Upgrade *bool `yaml:"upgrade"`
@@ -232,12 +235,9 @@ func (p *Project) validate() error {
 	if len(p.Environments) == 0 {
 		errs = append(errs, errors.New("environments: at least one environment is required"))
 	}
-	for name, e := range p.Environments {
+	for name := range p.Environments {
 		if !nameRe.MatchString(name) {
 			errs = append(errs, fmt.Errorf("environments: invalid name %q", name))
-		}
-		if e.EnvFile == "" && (e.ForgeEnvironment == "" || (e.UpgradeEnabled() && e.Site == "")) {
-			errs = append(errs, fmt.Errorf("environments.%s: env_file is required unless forge_environment and site are set", name))
 		}
 	}
 

@@ -61,23 +61,26 @@ var Forge = &Kind{
 `,
 }
 
-// Marketplace is the account reading the Marketplace versions a production deployment creates.
-// Scoped tokens offer no Marketplace app, so it needs a classic token of its own.
+// Marketplace is the account reading the Marketplace versions a production deployment creates,
+// and setting their release notes. Scoped tokens can't be created for the Marketplace API yet, so
+// it needs a classic token of its own.
 var Marketplace = &Kind{
 	Name:     "marketplace",
 	Title:    "Marketplace",
 	EnvEmail: "FORGECLI_MARKETPLACE_EMAIL",
 	EnvToken: "FORGECLI_MARKETPLACE_API_TOKEN",
 	Requirements: `Optional: with a Marketplace account, forgecli reads the version (e.g. 3.14.0) Marketplace creates for a
-production deployment and puts it into the release tag. Without one, tags name the Forge major version only.
+production deployment and puts it into the release tag, and with marketplace.release_notes sets its release
+notes. Without one, tags name the Forge major version only.
 
   email       the email address of the Atlassian account
   API token   a classic API token without scopes, created at
               ` + TokenURL + `
-              with "Create API token" (scoped tokens can't reach the Marketplace API, it is not one of
-              their apps), and an expiry you are willing to renew
+              with "Create API token", and an expiry you are willing to renew. Atlassian offers no
+              Marketplace scope for scoped tokens yet, so a classic token is the only kind the
+              Marketplace API accepts
   access      the account must belong to the Marketplace partner (vendor) account listing the apps,
-              with access to their versions
+              with access to their versions (and allowed to edit them for marketplace.release_notes)
 `,
 }
 

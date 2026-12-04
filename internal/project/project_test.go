@@ -83,7 +83,6 @@ func TestValidate(t *testing.T) {
 		"major before":      {"build:", "tag:\n  forge_build_format: \"{n}-{major}\"\nbuild:", "unknown before deploying"},
 		"app needed":        {"build:", "tag:\n  format: \"{env}-{n}\"\nbuild:", "{app} is required"},
 		"bad push":          {"build:", "tag:\n  push: sometimes\nbuild:", "tag.push"},
-		"missing env file":  {"env_file: .env.dev", "upgrade: true", "env_file is required"},
 		"duplicate release": {"- name: prod", "- name: dev", "duplicate name"},
 		"version in format": {"build:", "tag:\n  format: \"{app}/v{version}-{n}\"\nbuild:", "tag.marketplace_format"},
 		"mp no version":     {"build:", "tag:\n  marketplace_format: \"{app}/{n}\"\nbuild:", "{version} is required"},

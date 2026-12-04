@@ -5,6 +5,7 @@ package release
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"time"
 
@@ -96,18 +97,31 @@ func resolveTarget(p *project.Project, name string) (Target, error) {
 		t.Vars = vars
 	}
 	if t.ForgeEnv == "" {
-		t.ForgeEnv = t.Vars["FORGE_ENVIRONMENT"]
+		t.ForgeEnv = lookup(t.Vars, "FORGE_ENVIRONMENT")
 	}
 	if t.Site == "" {
-		t.Site = t.Vars["FORGE_INSTANCE_URL"]
+		t.Site = lookup(t.Vars, "FORGE_INSTANCE_URL")
+	}
+	where := "the environment"
+	if env.EnvFile != "" {
+		where = env.EnvFile + " or the environment"
 	}
 	if t.ForgeEnv == "" {
-		return Target{}, fmt.Errorf("environment %s: no Forge environment, set forge_environment or FORGE_ENVIRONMENT in %s", name, env.EnvFile)
+		return Target{}, fmt.Errorf("environment %s: no Forge environment, set forge_environment, or FORGE_ENVIRONMENT in %s", name, where)
 	}
 	if env.UpgradeEnabled() && t.Site == "" {
-		return Target{}, fmt.Errorf("environment %s: no site to upgrade, set site or FORGE_INSTANCE_URL in %s (or upgrade: false)", name, env.EnvFile)
+		return Target{}, fmt.Errorf("environment %s: no site to upgrade, set site, or FORGE_INSTANCE_URL in %s (or upgrade: false)", name, where)
 	}
 	return t, nil
+}
+
+// lookup returns key from the env file's vars, else from the process environment, the order the
+// build and the forge commands see them in.
+func lookup(vars map[string]string, key string) string {
+	if v, ok := vars[key]; ok {
+		return v
+	}
+	return os.Getenv(key)
 }
 
 // freeCounter returns the smallest {n} with no existing git tag for any tagged target and app.

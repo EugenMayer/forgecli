@@ -142,3 +142,43 @@ func TestTagMessage(t *testing.T) {
 		t.Fatalf("message:\n%s", msg)
 	}
 }
+
+func TestNewPlanWithoutEnvFile(t *testing.T) {
+	p := testProject(t)
+	p.Environments["prod"] = project.Environment{ForgeEnvironment: "production", Site: "acme.atlassian.net", Tag: true}
+	plan, err := NewPlan(context.Background(), fakeTags{}, options(p, "prod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod := plan.Targets[len(plan.Targets)-1]
+	if prod.ForgeEnv != "production" || prod.Site != "acme.atlassian.net" || len(prod.Vars) != 0 {
+		t.Fatalf("got %+v", prod)
+	}
+}
+
+func TestNewPlanFromProcessEnvironment(t *testing.T) {
+	t.Setenv("FORGE_ENVIRONMENT", "production")
+	t.Setenv("FORGE_INSTANCE_URL", "ci.atlassian.net")
+	p := testProject(t)
+	p.Environments["prod"] = project.Environment{Tag: true}
+	plan, err := NewPlan(context.Background(), fakeTags{}, options(p, "prod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prod := plan.Targets[len(plan.Targets)-1]; prod.ForgeEnv != "production" || prod.Site != "ci.atlassian.net" {
+		t.Fatalf("got %+v", prod)
+	}
+	// dev has an env file, whose values win over the process environment
+	if dev := plan.Targets[0]; dev.ForgeEnv != "development" || dev.Site != "https://dev.example.net" {
+		t.Fatalf("got %+v", dev)
+	}
+}
+
+func TestNewPlanWithoutForgeEnvironment(t *testing.T) {
+	t.Setenv("FORGE_ENVIRONMENT", "")
+	p := testProject(t)
+	p.Environments["prod"] = project.Environment{Upgrade: new(bool)}
+	if _, err := NewPlan(context.Background(), fakeTags{}, options(p, "prod")); err == nil || !strings.Contains(err.Error(), "no Forge environment") {
+		t.Fatalf("got %v", err)
+	}
+}
