@@ -27,7 +27,8 @@ build:
 environments:
   dev:
     env_file: .env.dev                          # e.g. FORGE_ENVIRONMENT=development
-    forge_build_tag: true                       # deploy a tagged 'forge build' to match the deployment exactly
+    forge_build_tag: true                       # deploy a tagged 'forge build' to match the deployment exactly;
+                                                # not if manifest.yml uses ${VARS}, which forge build rejects
   beta:                                         # no env file: set here, other variables come from the run
     forge_environment: staging
     site: acme-beta.atlassian.net

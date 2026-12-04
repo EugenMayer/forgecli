@@ -179,7 +179,8 @@ func (x *Executor) deployApp(ctx context.Context, plan *Plan, a project.App, t T
 // reported: the app is deployed, and the notes are still kept in the git tag.
 func (x *Executor) setChangelog(ctx context.Context, plan *Plan, a project.App, v marketplace.Version) {
 	if err := x.Marketplace.SetChangelog(ctx, a.MarketplaceKey, v.BuildNumber, marketplace.ChangelogFromNotes(plan.Notes)); err != nil {
-		fmt.Fprintf(x.Out, "⚠ %s: the release notes could not be set on Marketplace version %s, edit them in the partner portal: %v\n", a.Name, v.Name, err)
+		fmt.Fprintf(x.Out, "⚠ %s: the release notes could not be set on Marketplace version %s, set them later with 'forgecli notes %s --app %s': %v\n",
+			a.Name, v.Name, v.Name, a.Name, err)
 		return
 	}
 	fmt.Fprintf(x.Out, "✔ %s: release notes set on Marketplace version %s\n", a.Name, v.Name)

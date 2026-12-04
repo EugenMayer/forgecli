@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,12 +20,85 @@ type Changelog struct {
 // readOnlyVersionFields are returned when reading a version but refused when writing one.
 var readOnlyVersionFields = []string{"approvalDetails", "releaseDetails", "createdAt", "createdBy"}
 
-// ChangelogFromNotes turns release notes into a changelog: the first non-empty line is the
-// summary, the whole text the notes.
+// ChangelogFromNotes turns release notes into a changelog, the notes as HTML (see NotesHTML). A
+// Markdown heading as first line ("# Bulk edit") is the summary and not part of the notes;
+// otherwise the first line is the summary and the whole text the notes.
 func ChangelogFromNotes(notes string) Changelog {
 	notes = strings.TrimSpace(notes)
-	summary, _, _ := strings.Cut(notes, "\n")
-	return Changelog{ReleaseSummary: strings.TrimSpace(summary), ReleaseNotes: notes}
+	first, rest, _ := strings.Cut(notes, "\n")
+	if heading, ok := markdownHeading(first); ok {
+		return Changelog{ReleaseSummary: heading, ReleaseNotes: NotesHTML(strings.TrimSpace(rest))}
+	}
+	return Changelog{ReleaseSummary: strings.TrimSpace(first), ReleaseNotes: NotesHTML(notes)}
+}
+
+// markdownHeading returns the text of an ATX heading line ("## Fixes" → "Fixes").
+func markdownHeading(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	level := len(line) - len(strings.TrimLeft(line, "#"))
+	if level == 0 || level > 6 || len(line) == level || line[level] != ' ' {
+		return "", false
+	}
+	text := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(line[level:]), "#"))
+	return text, text != ""
+}
+
+// NotesHTML renders release notes written as plain text or simple Markdown as HTML, since
+// Marketplace displays release notes as HTML and would join their lines: blocks separated by
+// blank lines become paragraphs, lines starting with "-" or "*" list items, headings bold lines,
+// other line breaks <br>. The text itself is escaped.
+func NotesHTML(notes string) string {
+	var b strings.Builder
+	inList, inPara := false, false
+	closeBlock := func() {
+		if inList {
+			b.WriteString("</ul>")
+		}
+		if inPara {
+			b.WriteString("</p>")
+		}
+		inList, inPara = false, false
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(notes, "\r\n", "\n"), "\n") {
+		text := strings.TrimSpace(line)
+		switch {
+		case text == "":
+			closeBlock()
+		case isHeading(text):
+			closeBlock()
+			heading, _ := markdownHeading(text)
+			b.WriteString("<p><strong>" + html.EscapeString(heading) + "</strong></p>")
+		case strings.HasPrefix(text, "- ") || strings.HasPrefix(text, "* "):
+			if inPara {
+				b.WriteString("</p>")
+				inPara = false
+			}
+			if !inList {
+				b.WriteString("<ul>")
+				inList = true
+			}
+			b.WriteString("<li>" + html.EscapeString(strings.TrimSpace(text[2:])) + "</li>")
+		default:
+			if inList {
+				b.WriteString("</ul>")
+				inList = false
+			}
+			if inPara {
+				b.WriteString("<br>")
+			} else {
+				b.WriteString("<p>")
+				inPara = true
+			}
+			b.WriteString(html.EscapeString(text))
+		}
+	}
+	closeBlock()
+	return b.String()
+}
+
+func isHeading(line string) bool {
+	_, ok := markdownHeading(line)
+	return ok
 }
 
 // Changelog returns the changelog of the version with buildNumber.

@@ -61,7 +61,7 @@ func TestSetChangelog(t *testing.T) {
 		}
 	}
 	cl := put["changelog"].(map[string]any)
-	if cl["releaseSummary"] != "Dark mode" || cl["releaseNotes"] != "Dark mode\n\n- dark theme\n- fixes" {
+	if cl["releaseSummary"] != "Dark mode" || cl["releaseNotes"] != "<p>Dark mode</p><ul><li>dark theme</li><li>fixes</li></ul>" {
 		t.Errorf("changelog %v", cl)
 	}
 	if lt := put["licenseType"].(map[string]any); len(lt) != 1 || lt["id"] != "commercial" {
@@ -74,9 +74,43 @@ func TestSetChangelog(t *testing.T) {
 
 func TestChangelogFromNotes(t *testing.T) {
 	cl := ChangelogFromNotes("\n  Bulk edit  \nmore\n")
-	if cl.ReleaseSummary != "Bulk edit" || cl.ReleaseNotes != "Bulk edit  \nmore" {
+	if cl.ReleaseSummary != "Bulk edit" || cl.ReleaseNotes != "<p>Bulk edit<br>more</p>" {
 		t.Fatalf("%+v", cl)
 	}
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestNotesHTML(t *testing.T) {
+	for in, want := range map[string]string{
+		"Fixes:\n - updated frontend dependencies":              "<p>Fixes:</p><ul><li>updated frontend dependencies</li></ul>",
+		"New:\n* bulk edit\n* dark mode\n\nFixes:\n- a < b & c": "<p>New:</p><ul><li>bulk edit</li><li>dark mode</li></ul><p>Fixes:</p><ul><li>a &lt; b &amp; c</li></ul>",
+		"one\r\ntwo\n\nthree":                                   "<p>one<br>two</p><p>three</p>",
+		"- only\n- items":                                       "<ul><li>only</li><li>items</li></ul>",
+		"-5 degrees":                                            "<p>-5 degrees</p>",
+	} {
+		if got := NotesHTML(in); got != want {
+			t.Errorf("NotesHTML(%q)\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
+func TestChangelogFromMarkdown(t *testing.T) {
+	cl := ChangelogFromNotes("# Heading\nUpdate frontend dependencies\n\nFixes:\n - updated frontend dependencies\n")
+	want := Changelog{
+		ReleaseSummary: "Heading",
+		ReleaseNotes:   "<p>Update frontend dependencies</p><p>Fixes:</p><ul><li>updated frontend dependencies</li></ul>",
+	}
+	if cl != want {
+		t.Fatalf("got %+v", cl)
+	}
+	cl = ChangelogFromNotes("Bulk edit\n\n## Fixes ##\n- dates")
+	if cl.ReleaseSummary != "Bulk edit" || cl.ReleaseNotes != "<p>Bulk edit</p><p><strong>Fixes</strong></p><ul><li>dates</li></ul>" {
+		t.Fatalf("got %+v", cl)
+	}
+	for _, line := range []string{"#hashtag", "#", "####### seven", "- # not"} {
+		if _, ok := markdownHeading(line); ok {
+			t.Errorf("%q is no heading", line)
+		}
+	}
+}

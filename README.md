@@ -62,7 +62,7 @@ If you sell a Forge app, you probably know these:
   forgecli asks for release notes (`require_notes` makes them mandatory, e.g. for production) and keeps them in the
   git tag of the release, next to the commit and the Marketplace version. With `marketplace.release_notes: true` it
   also writes them into the new Marketplace version, replacing "Minor version update" on the listing's version
-  history. The watchers' notification email is sent by Marketplace before that and still says "Minor version update".
+  history, and `forgecli notes` sets them on any version afterwards. The watchers' notification email is sent by Marketplace before that and still says "Minor version update".
 - **Several apps, one repository.** A Jira and a Confluence edition of the same product, sharing code, each with its
   own `manifest.yml` and app id. forgecli releases them together or one at a time.
 - **A broken deploy must not reach customers.** A release deploys its environments in order and stops at the first
@@ -171,7 +171,7 @@ forgecli release
 | Product for `forge install --product` | `apps[].product`: Jira, Confluence, Compass, Bitbucket |
 | Variables in `manifest.yml` (`${MY_VAR}`) | come from the env file or the process environment, the file winning, like everything the build needs |
 | Marketplace listing | `apps[].marketplace_key`: the app key (not the numeric listing id) |
-| Build tag (`forge build --tag`) | `forge_build_tag: true`: forgecli builds under a tag and deploys exactly that build |
+| Build tag (`forge build --tag`) | `forge_build_tag: true`: forgecli builds under a tag and deploys exactly that build. Not for manifests with `${VARS}`, which `forge build` rejects |
 | Major version bump (new scopes, egress, …) | refused by Forge without approval; `deploy.approve: [MAJOR_VERSION_RULE]` approves it non-interactively |
 | Your team's personal environments | not forgecli's business: keep deploying them the way you do |
 
@@ -227,12 +227,23 @@ commit:            64102763d3fb3bbebcfe56f5c814339ed2245317
 The Forge build tag also appears next to the deployment in `forge deploy list`, so the link works in both directions.
 
 **Release notes on Marketplace are opt-in.** With `marketplace.release_notes: true`, forgecli writes the release notes
-into the new Marketplace version as soon as it has found it: the first line becomes the release summary, the whole
-text the release notes. Marketplace has already published the version and notified its watchers by then, so the
-notification still says "Minor version update"; the version history on the listing shows your notes. If setting
-them fails, forgecli warns and carries on: the app is deployed, and the notes are in the tag. Without the option,
-forgecli only reads Marketplace, and the notes from the tag are yours to copy into the partner portal, your changelog
-or a GitHub release.
+into the new Marketplace version as soon as it has found it. Notes are plain text or simple Markdown: a heading as
+first line (`# Bulk edit`) becomes the release summary and the rest the release notes; without one, the first line
+is the summary and the whole text the notes. Marketplace shows notes as HTML, so forgecli converts them: blank lines
+separate paragraphs, lines starting with `-` or `*` become a list, further headings bold lines, other line breaks are
+kept. Marketplace has already
+published the version and notified its watchers by then, so the notification still says "Minor version update"; the
+version history on the listing shows your notes. If setting them fails, forgecli warns and carries on: the app is
+deployed, and the notes are in the tag.
+
+**`forgecli notes` sets them on any version,** with or without the option: to add notes to a version released
+without them, or to correct them. It asks for the app, offers the newest versions to choose from and opens your
+`$EDITOR` for the notes; in scripts, pass everything:
+
+```sh
+forgecli notes                                          # choose app and version, write the notes in $EDITOR
+forgecli notes 9.12.0 --app jira --notes-file notes.md --summary "Updated frontend dependencies" --yes
+```
 
 ## What happens during a release
 
@@ -268,6 +279,7 @@ tags, or follows `--push`, `--no-push` or `tag.push`.
 | `forgecli release -r prod --apps all --notes "…" -y` | The same without questions, for scripts and CI |
 | `forgecli release --dry-run` | Print every command that would change something, change nothing |
 | `forgecli auth login forge [--alias ci]` | Store the deploying account (email + scoped Forge token) in the OS keyring |
+| `forgecli notes [version]` | Set the release summary and notes of a Marketplace version; asks for app and version if not given |
 | `forgecli auth login marketplace` | Store the Marketplace account (email + classic token), optional: Marketplace versions in tags, release notes on Marketplace |
 | `forgecli auth logout <forge\|marketplace> [--alias ci \| --all]` | Remove an account, or all of a kind |
 | `forgecli auth status` | Show the accounts of both kinds, which ones are used, and whether they work |

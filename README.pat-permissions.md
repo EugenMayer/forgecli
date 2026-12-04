@@ -69,14 +69,14 @@ versions.
 
 | Call | When | Needs |
 |---|---|---|
-| `GET /rest/3/app-software/app-key/{appKey}?hosting=cloud` | resolving each app's `marketplace_key` (once per run) | read access to the app; a 404 means a wrong key or an app the account can't see |
-| `GET /rest/3/app-software/{appSoftwareId}/versions?limit=50` (and following pages) | before a production deploy, then polling for the new version; `auth status`, `auth login marketplace` | read access to the app's versions, private ones included |
-| `GET /rest/3/app-software/{appSoftwareId}/versions/{buildNumber}` | with `marketplace.release_notes`: reading the new version before changing it | as above |
-| `PUT /rest/3/app-software/{appSoftwareId}/versions/{buildNumber}` | with `marketplace.release_notes`: writing the release notes into the new version | **edit** access to the app's versions, presumably *Managing Marketplace app details*; a 401/403 here only costs the notes on Marketplace |
+| `GET /rest/3/app-software/app-key/{appKey}?hosting=cloud` | resolving each app's `marketplace_key` (once per run; also `forgecli notes`) | read access to the app; a 404 means a wrong key or an app the account can't see |
+| `GET /rest/3/app-software/{appSoftwareId}/versions?limit=50` (and following pages) | before a production deploy, then polling for the new version; `auth status`, `auth login marketplace`; `forgecli notes`, to offer versions and find one by number | read access to the app's versions, private ones included |
+| `GET /rest/3/app-software/{appSoftwareId}/versions/{buildNumber}` | with `marketplace.release_notes` and `forgecli notes`: reading the version before changing it | as above |
+| `PUT /rest/3/app-software/{appSoftwareId}/versions/{buildNumber}` | with `marketplace.release_notes`: writing the release notes into the new version; `forgecli notes` | **edit** access to the app's versions, presumably *Managing Marketplace app details*; a 401/403 here only costs the notes on Marketplace |
 
-Read access has been verified with a classic token of a partner contact. Whether a contact without *Managing
-Marketplace app details* may still write is not documented; a failure shows on the first release with
-`marketplace.release_notes` as a warning, the release itself is not affected.
+Reading and writing have been verified with a classic token of a partner contact, and Marketplace renders the HTML
+release details forgecli sends. Whether a contact without *Managing Marketplace app details* may still write is not
+documented; `forgecli notes` shows it, and during a release a failure is only a warning.
 
 ## git
 
@@ -97,4 +97,4 @@ expires or the person leaves. For CI and shared release machines, use dedicated 
 - a **release account** with role *Deployer* on every app and site admin on the sites to upgrade — not *Admin*,
   which can also manage contributors
 - a **Marketplace account** that is a partner contact with read access, plus *Managing Marketplace app details* only
-  if `marketplace.release_notes` is used
+  if `marketplace.release_notes` or `forgecli notes` is used

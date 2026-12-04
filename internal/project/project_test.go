@@ -135,3 +135,34 @@ func TestExampleIsValid(t *testing.T) {
 		t.Fatalf("unexpected example: %+v", p)
 	}
 }
+
+func TestBuildTagWithManifestVariables(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("jira/manifest.yml", "remotes:\n  - key: backend\n    baseUrl: ${BACKEND_URL}\n# ${COMMENTED}\n")
+	config := `
+apps:
+  - {name: jira, path: jira, product: Jira}
+environments:
+  dev: {forge_environment: development, site: dev.example.net, forge_build_tag: %s}
+releases:
+  - {name: dev, environments: [dev]}
+`
+	write(FileName, strings.Replace(config, "%s", "true", 1))
+	_, err := Load(filepath.Join(dir, FileName))
+	if err == nil || !strings.Contains(err.Error(), "${BACKEND_URL}") || strings.Contains(err.Error(), "COMMENTED") || !strings.Contains(err.Error(), "forge_build_tag in dev") {
+		t.Fatalf("got %v", err)
+	}
+	write(FileName, strings.Replace(config, "%s", "false", 1))
+	if _, err := Load(filepath.Join(dir, FileName)); err != nil {
+		t.Fatalf("without forge_build_tag: %v", err)
+	}
+}

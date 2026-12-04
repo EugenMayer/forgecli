@@ -34,7 +34,7 @@ environments:
     site: https://acme-prod.atlassian.net # default: FORGE_INSTANCE_URL from the env file, else the process
                                           # environment; not needed with upgrade: false
     upgrade: true               # forge install --upgrade after deploying; default true
-    forge_build_tag: true       # deploy a tagged forge build, matched exactly afterwards
+    forge_build_tag: true       # deploy a tagged forge build, matched exactly afterwards; not with ${VARS} in manifest.yml
     tag: true                   # create git tags after deploying
     require_notes: true         # refuse a release without notes
     require_branch: main        # only release from main, level with its remote
@@ -79,8 +79,13 @@ marketplace:
 several apps. Keep `{time}` in `forge_build_format`: `{n}`
 only counts git tags, so a release retried after a failure would otherwise reuse a build tag.
 
-Tip: turn `forge_build_tag` on for every environment, not only production. Then any problem with tagged builds shows
-up in development, before production is touched.
+`forge_build_tag` doesn't work for apps whose `manifest.yml` uses environment variables (`${BACKEND_URL}`):
+`forge build` rejects them ("Manifest environment variables are not supported for builds"), while a plain
+`forge deploy` resolves them. forgecli refuses that combination when it loads `forgecli.yml`. Without a build tag,
+the deployment is found as the newest successful one since the deploy started, which is reliable as long as nobody
+else deploys the same app to the same environment at that moment. Where the manifests have no variables, turn
+`forge_build_tag` on for every environment, not only production: any problem with tagged builds then shows up in
+development, before production is touched.
 
 ### Environments and variables
 
@@ -150,8 +155,8 @@ It needs:
 `marketplace_key` is the app key of the listing, not the numeric id in its URL and not the Forge app id: an app
 listed before it moved to Forge keeps its old key, e.g. `com.acme.jira`. `forgecli auth status` and
 `forgecli auth login marketplace`, run inside the repository, read the latest version of every app with a key, which
-shows whether key and account fit. Whether the account may also edit versions only shows on the first release with
-`marketplace.release_notes`; a failure there is a warning, the release itself is not affected.
+shows whether key and account fit. Whether the account may also edit versions shows with `forgecli notes`, or on the
+first release with `marketplace.release_notes`, where a failure is only a warning.
 
 ### Token expiry
 
@@ -244,6 +249,6 @@ protect the file with `chmod 600 ~/.forgecli/config.yml`.
 | `Marketplace API refused the account (401 …)` | Not a classic token, expired, or the account is not a member of the partner account |
 | `Marketplace app "…" not found` | Wrong `marketplace_key` (it is the listing's app key, not the listing id or the Forge app id), or the account can't see the app |
 | `Marketplace app "…": the app has no Marketplace version yet` | The app has no cloud version listed yet |
-| `the release notes could not be set on Marketplace version …` | With `marketplace.release_notes`: the account may read but not edit the app's versions, or the Marketplace API refused the update (its answer follows). The release itself succeeded; edit the notes in the partner portal |
+| `the release notes could not be set on Marketplace version …` | With `marketplace.release_notes`: the account may read but not edit the app's versions, or the Marketplace API refused the update (its answer follows). The release itself succeeded; set the notes with `forgecli notes <version> --app <app>` once the account may edit, or in the partner portal |
 | `no new Marketplace version of "…" within 5m0s` | Marketplace was slower than `marketplace.wait`; the tag names the major version, raise `marketplace.wait` if it happens often |
 | `OS keyring unavailable: …dbus…` | No Secret Service running: use the variables or `~/.forgecli/config.yml` |

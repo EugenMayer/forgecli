@@ -124,3 +124,28 @@ func TestAPIPath(t *testing.T) {
 		}
 	}
 }
+
+func TestFindVersion(t *testing.T) {
+	srv := fakeAPI(t, func() string { return `{"versionNumber":"3.14.0","buildNumber":14}` })
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, Email: "vendor@example.com", APIToken: "token"}
+	if v, err := c.FindVersion(context.Background(), "com.acme.app", "3.2.0"); err != nil || v.BuildNumber != 2 {
+		t.Fatalf("got %+v, %v", v, err)
+	}
+	if v, err := c.FindVersion(context.Background(), "com.acme.app", "3.14.0"); err != nil || v.BuildNumber != 14 {
+		t.Fatalf("second page: got %+v, %v", v, err)
+	}
+	if _, err := c.FindVersion(context.Background(), "com.acme.app", "1.0.0"); err == nil {
+		t.Fatal("expected an unknown version to fail")
+	}
+}
+
+func TestVersions(t *testing.T) {
+	srv := fakeAPI(t, func() string { return `{"versionNumber":"3.14.0","buildNumber":14}` })
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, Email: "vendor@example.com", APIToken: "token"}
+	vs, err := c.Versions(context.Background(), "com.acme.app", 2)
+	if err != nil || len(vs) != 2 || vs[0].Name != "3.14.0" || vs[1].Name != "3.13.0" {
+		t.Fatalf("got %+v, %v", vs, err)
+	}
+}

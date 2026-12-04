@@ -3,6 +3,7 @@ package marketplace
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -99,6 +101,78 @@ func apiPath(link string) string {
 		return link
 	}
 	return "/rest/3" + link
+}
+
+// Versions returns up to n cloud versions of the app, newest (highest build number) first.
+func (c *Client) Versions(ctx context.Context, appKey string, n int) ([]Version, error) {
+	id, err := c.SoftwareID(ctx, appKey)
+	if err != nil {
+		return nil, err
+	}
+	var all []Version
+	next := "/rest/3/app-software/" + url.PathEscape(id) + "/versions?limit=50"
+	for page := 0; next != "" && page < maxPages; page++ {
+		var resp struct {
+			Links    struct{ Next string } `json:"links"`
+			Versions []Version             `json:"versions"`
+		}
+		if err := c.getJSON(ctx, next, appKey, &resp); err != nil {
+			return nil, err
+		}
+		all = append(all, resp.Versions...)
+		if len(all) >= n && descending(resp.Versions) {
+			break
+		}
+		next = apiPath(resp.Links.Next)
+	}
+	slices.SortFunc(all, func(a, b Version) int { return cmp.Compare(b.BuildNumber, a.BuildNumber) })
+	return all[:min(n, len(all))], nil
+}
+
+// FindVersion returns the cloud version of the app named versionNumber, e.g. "9.12.0", searching
+// from the newest. Several versions may carry the same number; the newest wins.
+func (c *Client) FindVersion(ctx context.Context, appKey, versionNumber string) (Version, error) {
+	id, err := c.SoftwareID(ctx, appKey)
+	if err != nil {
+		return Version{}, err
+	}
+	var found Version
+	next := "/rest/3/app-software/" + url.PathEscape(id) + "/versions?limit=50"
+	for page := 0; next != "" && page < maxPages; page++ {
+		var resp struct {
+			Links    struct{ Next string } `json:"links"`
+			Versions []Version             `json:"versions"`
+		}
+		if err := c.getJSON(ctx, next, appKey, &resp); err != nil {
+			return Version{}, err
+		}
+		for _, v := range resp.Versions {
+			if v.Name == versionNumber && v.BuildNumber > found.BuildNumber {
+				found = v
+			}
+		}
+		if found.Name != "" && descending(resp.Versions) {
+			break
+		}
+		next = apiPath(resp.Links.Next)
+	}
+	if found.Name == "" {
+		return Version{}, fmt.Errorf("Marketplace app %q has no cloud version %s", appKey, versionNumber)
+	}
+	return found, nil
+}
+
+// VersionByBuild returns the cloud version of the app with buildNumber.
+func (c *Client) VersionByBuild(ctx context.Context, appKey string, buildNumber int64) (Version, error) {
+	path, err := c.versionPath(ctx, appKey, buildNumber)
+	if err != nil {
+		return Version{}, err
+	}
+	var v Version
+	if err := c.getJSON(ctx, path, appKey, &v); err != nil {
+		return Version{}, err
+	}
+	return v, nil
 }
 
 // SoftwareID returns the id of the app's cloud software, by which the API addresses its versions.

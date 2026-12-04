@@ -75,7 +75,8 @@ type Environment struct {
 	Upgrade *bool `yaml:"upgrade"`
 	// Tag creates a git tag per app after deploying, holding the Forge major version.
 	Tag bool `yaml:"tag"`
-	// ForgeBuildTag deploys a tagged 'forge build', so the deployment can be matched exactly.
+	// ForgeBuildTag deploys a tagged 'forge build', so the deployment can be matched exactly. Not
+	// possible for apps whose manifest.yml uses environment variables.
 	ForgeBuildTag bool `yaml:"forge_build_tag"`
 	// RequireNotes refuses a release without release notes.
 	RequireNotes bool `yaml:"require_notes"`
@@ -137,6 +138,48 @@ func (m Marketplace) WaitDuration() time.Duration {
 type Git struct {
 	// Remote is checked by RequireBranch and receives the tags. Default DefaultRemote.
 	Remote string `yaml:"remote"`
+}
+
+// manifestVarRe matches a variable in manifest.yml, e.g. ${BACKEND_URL}.
+var manifestVarRe = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
+
+// checkBuildTags refuses forge_build_tag for apps whose manifest.yml uses environment variables,
+// which 'forge build' rejects ("Manifest environment variables are not supported for builds")
+// while 'forge deploy' without a build tag resolves them.
+func (p *Project) checkBuildTags() []error {
+	var envs []string
+	for name, e := range p.Environments {
+		if e.ForgeBuildTag {
+			envs = append(envs, name)
+		}
+	}
+	if len(envs) == 0 {
+		return nil
+	}
+	slices.Sort(envs)
+	var errs []error
+	for _, a := range p.Apps {
+		data, err := os.ReadFile(filepath.Join(p.Path(a.Path), "manifest.yml"))
+		if err != nil {
+			continue
+		}
+		var vars []string
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") {
+				continue
+			}
+			for _, v := range manifestVarRe.FindAllString(line, -1) {
+				if !slices.Contains(vars, v) {
+					vars = append(vars, v)
+				}
+			}
+		}
+		if len(vars) > 0 {
+			errs = append(errs, fmt.Errorf("apps.%s: manifest.yml uses environment variables (%s), which forge build does not support: turn off forge_build_tag in %s",
+				a.Name, strings.Join(vars, ", "), strings.Join(envs, ", ")))
+		}
+	}
+	return errs
 }
 
 // Placeholders are replaced in tag formats: {app}, {env}, {forge_env}, {major} (Forge major
@@ -240,6 +283,8 @@ func (p *Project) validate() error {
 			errs = append(errs, fmt.Errorf("environments: invalid name %q", name))
 		}
 	}
+
+	errs = append(errs, p.checkBuildTags()...)
 
 	if len(p.Releases) == 0 {
 		errs = append(errs, errors.New("releases: at least one release is required"))

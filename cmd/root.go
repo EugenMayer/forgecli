@@ -6,7 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/EugenMayer/forgecli/cmd/auth"
-	debugcmd "github.com/EugenMayer/forgecli/cmd/debug"
+	"github.com/EugenMayer/forgecli/cmd/notes"
 	"github.com/EugenMayer/forgecli/cmd/release"
 )
 
@@ -45,7 +45,7 @@ func init() {
 	rootCmd.PersistentFlags().String("config", "", "path to the user config file (default ~/.forgecli/config.yml)")
 	rootCmd.PersistentFlags().String("alias", "", "credentials alias to use, e.g. the Atlassian account (default: the only or the \"default\" alias, for auth login/logout: \"default\")")
 
-	rootCmd.AddCommand(auth.NewCmd(), release.NewCmd(), debugcmd.NewCmd())
+	rootCmd.AddCommand(auth.NewCmd(), release.NewCmd(), notes.NewCmd())
 }
 
 // Execute runs the root command.
