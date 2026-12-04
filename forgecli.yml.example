@@ -1,0 +1,71 @@
+# forgecli.yml: release configuration of a repository holding one or more Forge apps.
+# Copy it to the repository root as forgecli.yml and adapt it. Every option is shown; the commented
+# values are the defaults. See README.md, "forgecli.yml reference".
+
+# The Forge apps of the repository, deployed in this order.
+apps:
+  - name: jira                                  # used in tags and prompts
+    path: jira                                  # app root holding manifest.yml, relative to this file
+    product: Jira                               # passed to 'forge install --product'
+    marketplace_key: com.acme.timetracker.jira  # app key of the Marketplace listing (not the listing id
+                                                # or the Forge app id); enables tags like jira/prod/v3.14.0
+  - name: confluence
+    path: confluence
+    product: Confluence
+    marketplace_key: com.acme.timetracker
+
+# Runs once per environment, with that environment's env_file variables set, before its apps are
+# deployed. Leave it out if the apps need no build.
+build:
+  command: pnpm install --frozen-lockfile && pnpm run build
+
+# Deployment targets. A key of the env file can be overridden here:
+#   FORGE_ENVIRONMENT  → forge_environment
+#   FORGE_INSTANCE_URL → site
+environments:
+  dev:
+    env_file: .env.dev                          # e.g. FORGE_ENVIRONMENT=development
+    forge_build_tag: true                       # deploy a tagged 'forge build' to match the deployment exactly
+  beta:
+    env_file: .env.beta
+    forge_environment: staging                  # instead of FORGE_ENVIRONMENT from .env.beta
+    site: acme-beta.atlassian.net               # instead of FORGE_INSTANCE_URL from .env.beta
+    forge_build_tag: true
+  prod:
+    env_file: .env.prod
+    forge_environment: production
+    site: acme.atlassian.net                    # the installation upgraded after deploying
+    # upgrade: true                             # false: deploy only, skip 'forge install --upgrade'
+    forge_build_tag: true
+    tag: true                                   # create a git tag per app after deploying
+    require_notes: true                         # refuse a release without release notes
+    require_branch: main                        # only from main, level with the remote
+
+# The choices 'forgecli release' offers; each deploys its environments in order and stops at the
+# first failure.
+releases:
+  - name: dev
+    description: dev only
+    environments: [dev]
+  - name: beta
+    description: dev and beta
+    environments: [dev, beta]
+  - name: prod
+    description: dev, beta and production
+    environments: [dev, beta, prod]
+
+deploy:
+  approve: [MAJOR_VERSION_RULE]                 # validation rules approved non-interactively
+
+# Placeholders: {app} {env} {forge_env} {major} {version} {date} {time} {n} {commit}
+tag:
+  # format: "{app}/{env}/v{major}-{date}-{n}"       # e.g. jira/prod/v3-20261204-1
+  # marketplace_format: "{app}/{env}/v{version}"    # e.g. jira/prod/v3.14.0, used once the Marketplace version is known
+  # forge_build_format: "{date}-{time}-{commit}"    # e.g. 20261204-142301-1a2b3c4
+  push: ask                                         # ask, always or never
+
+marketplace:
+  wait: 5m                                      # how long to wait for the Marketplace version after deploying
+
+git:
+  remote: origin                                # checked by require_branch, receives the tags
