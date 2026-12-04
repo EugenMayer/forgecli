@@ -29,7 +29,8 @@ $ forgecli release
   tag confluence/production/v2.31.0
 ```
 
-forgecli does not replace the Forge CLI. It runs `forge build`, `forge deploy` and `forge install --upgrade` for you,
+forgecli runs at your desk, asking for what it needs, and unattended in CI, taking it from flags; see
+[Releasing from CI](#releasing-from-ci). It does not replace the Forge CLI. It runs `forge build`, `forge deploy` and `forge install --upgrade` for you,
 in the right order, with the right environment, and keeps a record of what went where.
 
 ## The problems it solves
@@ -114,7 +115,9 @@ of only the Forge major version, and, if you opt in with `marketplace.release_no
 forgecli auth login marketplace
 ```
 
-**3. Describe your release in `forgecli.yml`** at the repository root. A single app with the three environments
+**3. Describe your release in `forgecli.yml`** at the repository root; every option is in the
+[`forgecli.yml` reference](README.configuration.md#forgecliyml-reference), and
+[`forgecli.yml.example`](forgecli.yml.example) is a complete file to copy. A single app with the three environments
 every Forge app has:
 
 ```yaml
@@ -148,31 +151,8 @@ releases:
     environments: [development, staging, production]
 ```
 
-Each env file holds the Forge environment, the site to upgrade, and whatever your build and manifest need. The env
-file is optional. The environment variables present when forgecli runs, e.g. those your CI sets, are the
-alternative: the build and every `forge` command see them, and `FORGE_ENVIRONMENT` / `FORGE_INSTANCE_URL` are read
-from them too. If an environment has an env file, its values take precedence over variables of the same name.
-`forge_environment` and `site` in `forgecli.yml` beat both:
-
-```sh
-# .env.production
-FORGE_ENVIRONMENT=production
-FORGE_INSTANCE_URL=https://acme-prod.atlassian.net
-MY_APP_BACKEND_URL=https://api.example.com
-```
-
-```yaml
-# or, without an env file: set here, or as FORGE_ENVIRONMENT / FORGE_INSTANCE_URL when forgecli runs
-  production:
-    forge_environment: production
-    site: https://acme-prod.atlassian.net
-```
-
-| Precedence | Source |
-|---|---|
-| 1 | `forge_environment` / `site` in `forgecli.yml` |
-| 2 | the environment's `env_file` |
-| 3 | environment variables present when forgecli runs |
+Each environment gets its variables from its env file, or from the environment forgecli runs in, the file winning;
+see [environments and variables](README.configuration.md#environments-and-variables).
 
 **4. Try it without changing anything,** then release:
 
@@ -294,83 +274,6 @@ tags, or follows `--push`, `--no-push` or `tag.push`.
 
 Run `forgecli --help` or `forgecli <command> --help` for all flags.
 
-## `forgecli.yml` reference
-
-forgecli looks for `forgecli.yml` in the current directory and its parents; `--project` gives a path. Paths inside are
-relative to the file. [`forgecli.yml.example`](forgecli.yml.example) is a complete file to copy. Two apps in one
-repository, with every option:
-
-```yaml
-apps:                           # each an app root holding manifest.yml
-  - name: jira
-    path: jira
-    product: Jira               # forge install --product
-    marketplace_key: com.acme.jira   # app key of the Marketplace listing; optional
-  - name: confluence
-    path: confluence
-    product: Confluence
-    marketplace_key: com.acme.confluence
-
-build:
-  command: pnpm build           # sh -c in the project directory, once per environment; optional
-
-environments:
-  dev:
-    env_file: .env.dev          # optional; KEY=VALUE for the build and every forge command, over the process environment
-  prod:
-    env_file: .env.prod
-    forge_environment: production         # default: FORGE_ENVIRONMENT from the env file, else the process environment
-    site: https://acme-prod.atlassian.net # default: FORGE_INSTANCE_URL from the env file, else the process
-                                          # environment; not needed with upgrade: false
-    upgrade: true               # forge install --upgrade after deploying; default true
-    forge_build_tag: true       # deploy a tagged forge build, matched exactly afterwards
-    tag: true                   # create git tags after deploying
-    require_notes: true         # refuse a release without notes
-    require_branch: main        # only release from main, level with its remote
-
-releases:                       # what 'forgecli release' offers; environments deploy in this order
-  - name: dev
-    description: dev only
-    environments: [dev]
-  - name: prod
-    environments: [dev, prod]
-
-deploy:
-  approve: [MAJOR_VERSION_RULE] # forge deploy --approve
-
-tag:
-  format: "{app}/{env}/v{major}-{date}-{n}"     # default
-  forge_build_format: "{date}-{time}-{commit}"  # default
-  marketplace_format: "{app}/{env}/v{version}"  # default; used when the Marketplace version is known
-  push: ask                     # ask (default), always or never
-
-git:
-  remote: origin                # default; checked by require_branch, receives the tags
-
-marketplace:
-  wait: 5m                      # default; how long to wait for the Marketplace version of a production deployment
-  release_notes: false          # default; true writes the release notes into the new Marketplace version
-```
-
-| Placeholder | Value |
-|---|---|
-| `{app}` | app name |
-| `{env}` | environment name in `forgecli.yml` |
-| `{forge_env}` | Forge environment, e.g. `production` |
-| `{major}` | Forge major version of the deployment (git tags only: unknown before deploying) |
-| `{version}` | Marketplace version of the deployment (`tag.marketplace_format` only) |
-| `{date}` | release date, `YYYYMMDD` (UTC) |
-| `{time}` | release time, `HHMMSS` (UTC) |
-| `{n}` | smallest counter without an existing git tag of this release that day |
-| `{commit}` | short commit |
-
-`tag.format` must contain `{n}`, `tag.marketplace_format` must contain `{version}`, and both `{app}` when there are
-several apps. Keep `{time}` in `forge_build_format`: `{n}`
-only counts git tags, so a release retried after a failure would otherwise reuse a build tag.
-
-Tip: turn `forge_build_tag` on for every environment, not only production. Then any problem with tagged builds shows
-up in development, before production is touched.
-
 ## Credentials
 
 Atlassian issues separate tokens for the two things forgecli does, so there are two kinds of account:
@@ -388,30 +291,16 @@ variables, so no `forge login` is needed. Each kind is looked up in this order:
 3. `<kind>.<alias>` in `~/.forgecli/config.yml`, which may point to a password manager
 
 API tokens are personal. For CI and shared release machines, consider dedicated Atlassian accounts, so releases don't
-depend on one person's token. See [README.configuration.md](README.configuration.md) for storage details and
+depend on one person's token. See [README.configuration.md](README.configuration.md#credentials) for storage details and
 machines without a keyring, and [README.pat-permissions.md](README.pat-permissions.md) for every call forgecli makes
 with each token and the role or permission it needs.
 
 ## Releasing from CI
 
-```yaml
-- run: npm install -g @forge/cli
-- run: forgecli release --release prod --apps all --notes "${{ inputs.notes }}" --yes --push
-  env:
-    FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
-    FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
-    FORGECLI_MARKETPLACE_EMAIL: ${{ secrets.MARKETPLACE_EMAIL }}         # optional
-    FORGECLI_MARKETPLACE_API_TOKEN: ${{ secrets.MARKETPLACE_API_TOKEN }} # optional
-```
-
-Env files don't have to be in the checkout: an environment without `env_file` takes its variables from the job, and
-`FORGE_ENVIRONMENT` / `FORGE_INSTANCE_URL` from there too. Where an env file exists, its values win over the job's.
-
-The Marketplace account is what both the version in the tags and `marketplace.release_notes` need; without it the
-release still runs, tags name the Forge major version, and the notes stay in the tags.
-
-Check out with full history (`fetch-depth: 0`): forgecli reads existing tags for the counter and compares the branch
-with its remote.
+The same command runs unattended: every prompt has a flag (`--release`, `--apps`, `--notes`, `--yes`, `--push`),
+accounts come from environment variables, and without a terminal forgecli stops with the missing flag instead of
+waiting. [README.ci.md](README.ci.md) has a complete GitHub Actions workflow in which you pick the release and enter
+the notes.
 
 ## Building forgecli
 

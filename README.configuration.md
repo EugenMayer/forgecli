@@ -1,12 +1,122 @@
-# forgecli credentials
+# forgecli configuration
 
 Back to the [README](README.md). Which call needs which role or permission: [README.pat-permissions.md](README.pat-permissions.md).
+
+- [`forgecli.yml` reference](#forgecliyml-reference): apps, environments, releases, tags
+- [Credentials](#credentials): the Forge and the Marketplace account, where they are stored
+
+## `forgecli.yml` reference
+
+forgecli looks for `forgecli.yml` in the current directory and its parents; `--project` gives a path. Paths inside are
+relative to the file. [`forgecli.yml.example`](forgecli.yml.example) is a complete file to copy. Two apps in one
+repository, with every option:
+
+```yaml
+apps:                           # each an app root holding manifest.yml
+  - name: jira
+    path: jira
+    product: Jira               # forge install --product
+    marketplace_key: com.acme.jira   # app key of the Marketplace listing; optional
+  - name: confluence
+    path: confluence
+    product: Confluence
+    marketplace_key: com.acme.confluence
+
+build:
+  command: pnpm build           # sh -c in the project directory, once per environment; optional
+
+environments:
+  dev:
+    env_file: .env.dev          # optional; KEY=VALUE for the build and every forge command, over the process environment
+  prod:
+    env_file: .env.prod
+    forge_environment: production         # default: FORGE_ENVIRONMENT from the env file, else the process environment
+    site: https://acme-prod.atlassian.net # default: FORGE_INSTANCE_URL from the env file, else the process
+                                          # environment; not needed with upgrade: false
+    upgrade: true               # forge install --upgrade after deploying; default true
+    forge_build_tag: true       # deploy a tagged forge build, matched exactly afterwards
+    tag: true                   # create git tags after deploying
+    require_notes: true         # refuse a release without notes
+    require_branch: main        # only release from main, level with its remote
+
+releases:                       # what 'forgecli release' offers; environments deploy in this order
+  - name: dev
+    description: dev only
+    environments: [dev]
+  - name: prod
+    environments: [dev, prod]
+
+deploy:
+  approve: [MAJOR_VERSION_RULE] # forge deploy --approve
+
+tag:
+  format: "{app}/{env}/v{major}-{date}-{n}"     # default
+  forge_build_format: "{date}-{time}-{commit}"  # default
+  marketplace_format: "{app}/{env}/v{version}"  # default; used when the Marketplace version is known
+  push: ask                     # ask (default), always or never
+
+git:
+  remote: origin                # default; checked by require_branch, receives the tags
+
+marketplace:
+  wait: 5m                      # default; how long to wait for the Marketplace version of a production deployment
+  release_notes: false          # default; true writes the release notes into the new Marketplace version
+```
+
+| Placeholder | Value |
+|---|---|
+| `{app}` | app name |
+| `{env}` | environment name in `forgecli.yml` |
+| `{forge_env}` | Forge environment, e.g. `production` |
+| `{major}` | Forge major version of the deployment (git tags only: unknown before deploying) |
+| `{version}` | Marketplace version of the deployment (`tag.marketplace_format` only) |
+| `{date}` | release date, `YYYYMMDD` (UTC) |
+| `{time}` | release time, `HHMMSS` (UTC) |
+| `{n}` | smallest counter without an existing git tag of this release that day |
+| `{commit}` | short commit |
+
+`tag.format` must contain `{n}`, `tag.marketplace_format` must contain `{version}`, and both `{app}` when there are
+several apps. Keep `{time}` in `forge_build_format`: `{n}`
+only counts git tags, so a release retried after a failure would otherwise reuse a build tag.
+
+Tip: turn `forge_build_tag` on for every environment, not only production. Then any problem with tagged builds shows
+up in development, before production is touched.
+
+### Environments and variables
+
+Each env file holds the Forge environment, the site to upgrade, and whatever your build and manifest need. The env
+file is optional. The environment variables present when forgecli runs, e.g. those your CI sets, are the
+alternative: the build and every `forge` command see them, and `FORGE_ENVIRONMENT` / `FORGE_INSTANCE_URL` are read
+from them too. If an environment has an env file, its values take precedence over variables of the same name.
+`forge_environment` and `site` in `forgecli.yml` beat both:
+
+```sh
+# .env.production
+FORGE_ENVIRONMENT=production
+FORGE_INSTANCE_URL=https://acme-prod.atlassian.net
+MY_APP_BACKEND_URL=https://api.example.com
+```
+
+```yaml
+# or, without an env file: set here, or as FORGE_ENVIRONMENT / FORGE_INSTANCE_URL when forgecli runs
+  production:
+    forge_environment: production
+    site: https://acme-prod.atlassian.net
+```
+
+| Precedence | Source |
+|---|---|
+| 1 | `forge_environment` / `site` in `forgecli.yml` |
+| 2 | the environment's `env_file` |
+| 3 | environment variables present when forgecli runs |
+
+## Credentials
 
 forgecli works with two kinds of Atlassian account, because Atlassian issues separate tokens for them. Both are an
 email address plus an API token from <https://id.atlassian.com/manage-profile/security/api-tokens>
 (`forgecli auth login <kind> --web` opens that page).
 
-## `forge`: the account that deploys (required)
+### `forge`: the account that deploys (required)
 
 forgecli runs every `forge` command with it, in `FORGE_EMAIL` / `FORGE_API_TOKEN`, the Forge CLI's
 [variables for non-interactive logins](https://developer.atlassian.com/platform/forge/getting-started/). It needs:
@@ -21,7 +131,7 @@ forgecli runs every `forge` command with it, in `FORGE_EMAIL` / `FORGE_API_TOKEN
 The Forge docs use the app owner's credentials for CI. If releases run under a contributor's account, check in the
 developer console that the contributor's role may deploy.
 
-## `marketplace`: the account for Marketplace versions and release notes (optional)
+### `marketplace`: the account for Marketplace versions and release notes (optional)
 
 With it, forgecli tags production releases with the version Marketplace created, e.g. `jira/prod/v3.14.0`, for every
 app with a `marketplace_key` in `forgecli.yml`, and with `marketplace.release_notes: true` writes the release notes
@@ -43,14 +153,14 @@ listed before it moved to Forge keeps its old key, e.g. `com.acme.jira`. `forgec
 shows whether key and account fit. Whether the account may also edit versions only shows on the first release with
 `marketplace.release_notes`; a failure there is a warning, the release itself is not affected.
 
-## Token expiry
+### Token expiry
 
 Both kinds of token expire at the date chosen when creating them, and forgecli does not warn beforehand. Renew the
 token and run `forgecli auth login <kind>` again before that date. An expired Forge token stops releases before
 anything is deployed (`forge whoami` fails); an expired Marketplace token only costs the version in the tags and, with
 `marketplace.release_notes`, the notes on Marketplace.
 
-## Storing accounts in the OS keyring (recommended)
+### Storing accounts in the OS keyring (recommended)
 
 ```sh
 forgecli auth login forge                                    # alias "default"
@@ -87,7 +197,7 @@ Keyrings can't list their entries, so forgecli also keeps the list of aliases un
 secret in it). To replace an account, run `forgecli auth login <kind> --alias <alias>` again;
 `forgecli auth logout <kind> --alias <alias>` removes one, `--all` removes all of a kind.
 
-### Which account is used
+#### Which account is used
 
 For each kind separately:
 
@@ -98,7 +208,7 @@ For each kind separately:
 4. `default`, if it exists
 5. otherwise forgecli asks, or fails with a hint to pass `--alias` when not running in a terminal
 
-## Without a keyring: `~/.forgecli/config.yml`
+### Without a keyring: `~/.forgecli/config.yml`
 
 SSH sessions, servers and WSL usually have no Secret Service. Put the accounts into `~/.forgecli/config.yml` (or the
 file given with `--config`) instead. The values may be references, so the tokens can stay in a password manager:
@@ -123,7 +233,7 @@ protect the file with `chmod 600 ~/.forgecli/config.yml`.
 
 `FORGECLI_MARKETPLACE_URL` replaces `https://api.atlassian.com/marketplace` (the Marketplace REST API v3), e.g. for a proxy.
 
-## Troubleshooting
+### Troubleshooting
 
 | Error | Cause |
 |---|---|

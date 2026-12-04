@@ -1,6 +1,6 @@
 # forgecli: tokens and permissions
 
-Back to the [README](README.md). How to create and store the accounts: [README.configuration.md](README.configuration.md).
+Back to the [README](README.md). How to create and store the accounts: [README.configuration.md](README.configuration.md#credentials).
 
 forgecli uses two Atlassian API tokens, each belonging to an Atlassian account, and your own git access. This page
 lists every call forgecli makes with them and what each call needs. Where Atlassian documents nothing more precise,

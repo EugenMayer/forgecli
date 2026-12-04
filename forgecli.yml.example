@@ -1,6 +1,6 @@
 # forgecli.yml: release configuration of a repository holding one or more Forge apps.
 # Copy it to the repository root as forgecli.yml and adapt it. Every option is shown; the commented
-# values are the defaults. See README.md, "forgecli.yml reference".
+# values are the defaults. See README.configuration.md, "forgecli.yml reference".
 
 # The Forge apps of the repository, deployed in this order.
 apps:
